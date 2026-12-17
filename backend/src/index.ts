@@ -36,7 +36,7 @@ if (
   process.env.NODE_ENV === 'production' &&
   /(replace|change[-_ ]?me|example|placeholder)/i.test(accessSecret)
 ) {
-  throw new Error('JWT_ACCESS_SECRET must be a randomly generated secret in production.')
+  throw new Error('JWT_ACCESS_SECRET contains a placeholder value; set a random 32+ character secret in production.')
 }
 
 const accessCookie = 'finova_access'
