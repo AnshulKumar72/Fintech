@@ -1356,40 +1356,38 @@ app.post('/api/reports/test-email', authRequired, asyncRoute(async (req, res) =>
 }))
 
 // FRONTEND STATIC FILES
-if (process.env.NODE_ENV === 'production') {
-  const compiledFrontendDist = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../../frontend/dist',
-  )
-  const frontendDistCandidates = [
-    compiledFrontendDist,
-    path.resolve(process.cwd(), 'frontend/dist'),
-    path.resolve(process.cwd(), '../frontend/dist'),
-  ]
-  const frontendDist = frontendDistCandidates.find(
-    (candidate) => fs.existsSync(path.join(candidate, 'index.html')),
-  )
+const compiledFrontendDist = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../frontend/dist',
+)
+const frontendDistCandidates = [
+  compiledFrontendDist,
+  path.resolve(process.cwd(), 'frontend/dist'),
+  path.resolve(process.cwd(), '../frontend/dist'),
+]
+const frontendDist = frontendDistCandidates.find(
+  (candidate) => fs.existsSync(path.join(candidate, 'index.html')),
+)
 
-  if (!frontendDist) {
-    throw new Error(
-      `Frontend build not found. Checked: ${frontendDistCandidates.join(', ')}`,
-    )
+if (!frontendDist) {
+  throw new Error(
+    `Frontend build not found. Checked: ${frontendDistCandidates.join(', ')}`,
+  )
+}
+
+console.log(`Serving frontend from ${frontendDist}`)
+app.use(express.static(frontendDist))
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(frontendDist, 'index.html'))
+})
+app.get('/{*path}', (req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    next()
+    return
   }
 
-  console.log(`Serving frontend from ${frontendDist}`)
-  app.use(express.static(frontendDist))
-  app.get('/', (_req, res) => {
-    res.sendFile(path.join(frontendDist, 'index.html'))
-  })
-  app.get('/{*path}', (req, res, next) => {
-    if (req.path.startsWith('/api/')) {
-      next()
-      return
-    }
-
-    res.sendFile(path.join(frontendDist, 'index.html'))
-  })
-}
+  res.sendFile(path.join(frontendDist, 'index.html'))
+})
 
 // 404 HANDLER
 app.use((req, res) => {
