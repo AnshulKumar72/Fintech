@@ -1362,20 +1362,15 @@ if (process.env.NODE_ENV === 'production') {
   )
 
   console.log(`Serving frontend from ${frontendDist}`)
-  app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.includes('.')) {
+  app.use(express.static(frontendDist))
+  app.get('/{*path}', (req, res, next) => {
+    if (req.path.startsWith('/api/')) {
       next()
       return
     }
 
-    console.log(`Serving SPA fallback for ${req.path}`)
-    res.sendFile(path.join(frontendDist, 'index.html'), (error) => {
-      if (error) {
-        console.error('Unable to serve frontend index.', error)
-      }
-    })
+    res.sendFile(path.join(frontendDist, 'index.html'))
   })
-  app.use(express.static(frontendDist))
 }
 
 // 404 HANDLER
