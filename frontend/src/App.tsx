@@ -290,6 +290,7 @@ function App() {
   const [txType, setTxType] = useState<TxType>('expense')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [noticeTone, setNoticeTone] = useState<'success' | 'error' | 'info'>('info')
   const [reportStart, setReportStart] = useState('')
   const [reportEnd, setReportEnd] = useState('')
 
@@ -469,7 +470,9 @@ function App() {
     }
   }
 
-  const pushToast = (message: string) => {
+  const pushToast = (message: string, tone?: 'success' | 'error' | 'info') => {
+    const looksLikeError = /unable|failed|error|invalid|must|can't|cannot|not configured|rejected|expired|required|exists/i.test(message)
+    setNoticeTone(tone ?? (looksLikeError ? 'error' : 'success'))
     setNotice(message)
     window.setTimeout(() => setNotice(''), 2800)
   }
@@ -1074,7 +1077,7 @@ function App() {
       {modal === 'contribution' && contributionGoal && <form className="modal" onSubmit={addContribution}><div className="modal-header"><div><p>GOAL CONTRIBUTION</p><h2>{contributionGoal.name}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div><p className="form-hint">Saved so far: {money(contributionGoal.savedPaise)} of {money(contributionGoal.targetPaise)}</p><label>Contribution amount (₹)<input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required /></label><button className="primary-button submit-button" type="submit">Record contribution</button></form>}
     </div>}
     <input id="hidden-import" type="file" accept=".csv,text/csv" onChange={handleCSVFromInput} hidden /><input id="hidden-restore" type="file" accept=".json,application/json" onChange={handleBackupFromInput} hidden />
-    {notice && <div className="toast" role="status">{notice}</div>}
+    {notice && <div className={`toast ${noticeTone}`} role="status" aria-live="polite"><span className="toast-mark">{noticeTone === 'success' ? '✓' : noticeTone === 'error' ? '!' : 'i'}</span><span>{notice}</span></div>}
   </div>
 }
 

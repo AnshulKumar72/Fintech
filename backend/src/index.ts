@@ -1346,8 +1346,20 @@ app.post('/api/reports/test-email', authRequired, asyncRoute(async (req, res) =>
   } catch (error) {
     console.error('Test email failed.', error)
 
+    const smtpError = error as {
+      code?: string
+      responseCode?: number
+      response?: string
+    }
+    const providerCode = smtpError.code || (
+      smtpError.responseCode ? `SMTP ${smtpError.responseCode}` : 'SMTP_ERROR'
+    )
+    const providerResponse = smtpError.response
+      ? smtpError.response.replace(/\r?\n/g, ' ').slice(0, 160)
+      : ''
+
     res.status(502).json({
-      error: 'Email provider rejected the test message. Check SMTP configuration and server logs.',
+      error: `Email provider rejected the test message (${providerCode}). ${providerResponse || 'Check SMTP host, port, credentials, sender address, and provider security settings.'}`,
     })
 
     return
