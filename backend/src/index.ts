@@ -783,19 +783,26 @@ app.delete('/api/transactions/:id', authRequired, asyncRoute(async (req, res) =>
   const { userId } = requireUser(req)
   const id = parse(objectIdParam, req.params.id)
 
-  const result = await Transaction.deleteOne({
-    _id: id,
-    userId,
-  })
+  const transaction = await Transaction.findOne({ _id: id, userId })
 
-  if (!result.deletedCount) {
+  if (!transaction) {
     res.status(404).json({
       error: 'Transaction not found.',
     })
     return
   }
 
-  res.json({ ok: true })
+  const result = transaction.recurring
+    ? await Transaction.deleteMany({
+        userId,
+        $or: [
+          { _id: id },
+          { sourceTransactionId: id },
+        ],
+      })
+    : await Transaction.deleteOne({ _id: id, userId })
+
+  res.json({ ok: true, deletedCount: result.deletedCount })
 }))
 
 // GENERATE RECURRING TRANSACTIONS

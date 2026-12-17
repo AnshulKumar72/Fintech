@@ -516,13 +516,19 @@ function App() {
     const title = String(form.get('title') ?? '').trim()
     if (!title || amountPaise <= 0) { pushToast('Enter a title and an amount greater than ₹0.'); return }
     const type = txType
-    const recurring = form.get('recurring') === 'on' ? String(form.get('frequency')) as Frequency : undefined
+    const recurring = form.get('recurrenceMode') === 'recurring'
+      ? String(form.get('frequency')) as Frequency
+      : undefined
+    const categoryChoice = String(form.get('categoryChoice') ?? '')
+    const customCategory = String(form.get('customCategory') ?? '').trim()
+    const category = customCategory || (categoryChoice === '__custom' ? '' : categoryChoice)
+    if (!category) { pushToast('Enter or choose a category.'); return }
     const date = String(form.get('date') || dateInputValue())
     const next = recurring ? new Date(date) : null
     if (next && recurring) advanceDate(next, recurring)
     const tx: Transaction = {
       id: editTx?.id ?? makeId(), title, type,
-      category: String(form.get('category') ?? (type === 'income' ? incomeCategories[0] : expenseCategories[0])),
+      category,
       date, amountPaise, method: String(form.get('method') ?? 'UPI'), notes: String(form.get('notes') ?? ''),
       recurring, nextDate: next ? dateInputValue(next) : undefined,
     }
@@ -554,14 +560,19 @@ function App() {
     setModal(null); setEditTx(null); pushToast(editTx ? 'Transaction updated.' : 'Transaction saved.')
   }
   const deleteTransaction = async (tx: Transaction) => {
-    if (!window.confirm(`Delete "${tx.title}" (${money(tx.amountPaise)})?`)) return
+    if (!tx.recurring && !window.confirm(`Delete "${tx.title}" (${money(tx.amountPaise)})?`)) return
+    if (tx.recurring && !window.confirm(`Delete this recurring series and all entries generated from "${tx.title}"?`)) return
     if (authenticated && !demoSession) {
       try {
         await apiRequest(`/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' })
         await loadAccount()
       } catch (error) { pushToast(error instanceof Error ? error.message : 'Unable to delete transaction.'); return }
-    } else setTransactions((items) => items.filter((item) => item.id !== tx.id))
-    pushToast('Transaction deleted.')
+    } else {
+      setTransactions((items) => tx.recurring
+        ? items.filter((item) => item.id !== tx.id && !item.id.startsWith(`${tx.id}@`))
+        : items.filter((item) => item.id !== tx.id))
+    }
+    pushToast(tx.recurring ? 'Recurring series and generated entries deleted.' : 'Transaction deleted.')
   }
   const saveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -1052,9 +1063,12 @@ function App() {
       {modal === 'transaction' && <form className="modal" onSubmit={saveTransaction}><div className="modal-header"><div><p>{editTx ? 'EDIT RECORD' : 'NEW TRANSACTION'}</p><h2>{editTx ? 'Edit transaction' : 'Add transaction'}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div>
         <div className="type-toggle"><button type="button" className={txType === 'expense' ? 'selected' : ''} onClick={() => setTxType('expense')}>Expense</button><button type="button" className={txType === 'income' ? 'selected' : ''} onClick={() => setTxType('income')}>Income</button></div>
         <label>Title<input name="title" defaultValue={editTx?.title} placeholder={txType === 'income' ? 'e.g. Monthly salary' : 'e.g. Grocery shopping'} required /></label><label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={editTx ? (editTx.amountPaise / 100).toFixed(2) : ''} placeholder="0.00" required /></label>
-        <label>Category<select key={txType} name="category" defaultValue={editTx?.category ?? txCategoryChoices[0]}>{txCategoryChoices.map((category) => <option key={category}>{category}</option>)}</select></label>
+        <label>Category<select key={`${txType}-${editTx?.id ?? 'new'}`} name="categoryChoice" defaultValue={editTx && !txCategoryChoices.includes(editTx.category) ? '__custom' : (editTx?.category ?? txCategoryChoices[0])}>{txCategoryChoices.map((category) => <option key={category} value={category}>{category}</option>)}<option value="__custom">Custom category</option></select></label>
+        <label>Custom category<input name="customCategory" defaultValue={editTx && !txCategoryChoices.includes(editTx.category) ? editTx.category : ''} placeholder="Or type your own category" /></label>
         <label>Date & time<input name="date" type="datetime-local" defaultValue={editTx?.date ?? dateInputValue()} required /></label><label>Payment method<select name="method" defaultValue={editTx?.method ?? 'UPI'}>{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></label>
-        <label>Notes<input name="notes" defaultValue={editTx?.notes} placeholder="Optional details" /></label><label className="check-label"><input name="recurring" type="checkbox" defaultChecked={Boolean(editTx?.recurring) || (activeNav === 'Recurring' && !editTx)} /> Recurring transaction</label><label>Repeat<select name="frequency" defaultValue={editTx?.recurring ?? 'monthly'}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><p className="form-hint">Due recurring entries can be generated from the Recurring tab. Each entry is created once.</p><button className="primary-button submit-button" type="submit">{editTx ? 'Save changes' : 'Save transaction'}</button>
+        <label>Notes<input name="notes" defaultValue={editTx?.notes} placeholder="Optional details" /></label>
+        <label>Entry type<select name="recurrenceMode" defaultValue={editTx?.recurring || (activeNav === 'Recurring' && !editTx) ? 'recurring' : 'single'}><option value="single">Single-time transaction</option><option value="recurring">Recurring transaction</option></select></label>
+        <label>Repeat<select name="frequency" defaultValue={editTx?.recurring ?? 'monthly'}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><p className="form-hint">Due recurring entries can be generated from the Recurring tab. Delete a recurring schedule once to remove the schedule and all entries generated from it.</p><button className="primary-button submit-button" type="submit">{editTx ? 'Save changes' : 'Save transaction'}</button>
       </form>}
       {modal === 'budget' && <form className="modal" onSubmit={saveBudget}><div className="modal-header"><div><p>MONTHLY PLAN</p><h2>{editingBudget ? 'Edit budget' : 'Create budget'}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div><label>Budget category<select name="category" defaultValue={editingBudget?.category ?? 'Overall'}><option>Overall</option>{expenseCategories.map((category) => <option key={category}>{category}</option>)}</select></label><label>Monthly limit (₹)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={editingBudget ? editingBudget.limitPaise / 100 : ''} required /></label><p className="form-hint">One budget per category. Alerts use the thresholds configured in Settings.</p><button className="primary-button submit-button" type="submit">Save budget</button></form>}
       {modal === 'goal' && <form className="modal" onSubmit={saveGoal}><div className="modal-header"><div><p>SAVINGS PLAN</p><h2>{editingGoal ? 'Edit goal' : 'Create goal'}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div><label>Goal name<input name="name" defaultValue={editingGoal?.name} placeholder="e.g. Emergency fund" required /></label><label>Target amount (₹)<input name="target" type="number" min="0.01" step="0.01" defaultValue={editingGoal ? editingGoal.targetPaise / 100 : ''} required /></label><label>Already saved (₹)<input name="saved" type="number" min="0" step="0.01" defaultValue={editingGoal ? editingGoal.savedPaise / 100 : 0} /></label><label>Target date<input name="date" type="date" defaultValue={editingGoal?.targetDate} /></label><label>Monthly contribution target (₹)<input name="monthly" type="number" min="0" step="0.01" defaultValue={editingGoal ? editingGoal.monthlyPaise / 100 : ''} /></label><button className="primary-button submit-button" type="submit">Save goal</button></form>}
