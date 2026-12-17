@@ -561,7 +561,6 @@ function App() {
   }
   const deleteTransaction = async (tx: Transaction) => {
     if (!tx.recurring && !window.confirm(`Delete "${tx.title}" (${money(tx.amountPaise)})?`)) return
-    if (tx.recurring && !window.confirm(`Delete this recurring series and all entries generated from "${tx.title}"?`)) return
     if (authenticated && !demoSession) {
       try {
         await apiRequest(`/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' })
