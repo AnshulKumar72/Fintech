@@ -90,6 +90,16 @@
 .category-list div span { display: flex; align-items: center; gap: 6px; }.category-list i { width: 7px; height: 7px; border-radius: 50%; }.category-list strong { color: var(--text); }
 .bottom-grid { display: grid; grid-template-columns: minmax(0,1.72fr) minmax(270px,.68fr); gap: 14px; margin-top: 14px; }
 .transactions-panel, .budget-panel { height: 238px; padding: 17px 18px; }
+.daily-summary { margin-top: 14px; padding: 18px; }
+.daily-range { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:10px; font-weight:700; }
+.daily-range select { height:34px; border:1px solid var(--border); border-radius:8px; padding:0 8px; color:var(--text); background:var(--card); font-size:11px; }
+.daily-table { margin-top:14px; }
+.daily-table-head,.daily-table-row { display:grid; grid-template-columns:minmax(140px,1fr) repeat(3,minmax(100px,.7fr)); gap:12px; align-items:center; }
+.daily-table-head { padding:0 10px 8px; color:var(--muted); font-size:10px; font-weight:700; text-transform:uppercase; }
+.daily-table-body { max-height:330px; overflow:auto; }
+.daily-table-row { min-height:43px; border-top:1px solid var(--border); padding:6px 10px; font-size:11px; }
+.daily-table-row strong { text-align:right; }
+.daily-income { color:#10b981; }.daily-expense { color:#f43f5e; }
 .view-all { display: flex; align-items: center; gap: 3px; border: 0; color: var(--primary); background: transparent; font-size: 11px; font-weight: 700; }
 .transaction-list { margin-top: 9px; }
 .transaction-row { width: 100%; height: 42px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); display: flex; align-items: center; text-align: left; }
@@ -136,6 +146,7 @@
   .stat-grid { grid-template-columns:1fr 1fr; gap:9px; }.stat-card { height:138px;padding:14px; }.stat-card > strong { font-size:17px; }.stat-change span { display:none; }.sparkline,.mini-bars { width:44%; }
   .cash-flow { height:310px; }.spending { height:330px; }.transactions-panel { height:auto; }.transaction-row { height:58px; }.transaction-date { display:none; }.transaction-name { flex:1; }.bottom-grid { gap:10px; }
   .category-list { margin:0 auto;max-width:300px; }
+  .daily-summary { padding:14px 10px; }.daily-table-head,.daily-table-row { grid-template-columns:minmax(92px,1fr) repeat(3,minmax(72px,.8fr)); gap:5px; }.daily-table-row { font-size:9px;padding:6px 4px; }.daily-table-head { padding:0 4px 8px;font-size:8px; }
   .toast { left:14px;right:14px;bottom:14px;text-align:center; }
 }
 

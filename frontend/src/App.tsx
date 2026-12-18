@@ -295,6 +295,7 @@ function App() {
   const [reportEnd, setReportEnd] = useState('')
   const [transactionActionBusy, setTransactionActionBusy] = useState(false)
   const transactionActionInFlight = useRef(false)
+  const [dailyRange, setDailyRange] = useState<'7' | '30' | 'all'>('30')
 
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; saveLocal(dataKeys.theme, dark) }, [dark])
   useEffect(() => { if (!authenticated || demoSession) saveLocal(dataKeys.transactions, transactions) }, [transactions, authenticated, demoSession])
@@ -358,6 +359,30 @@ function App() {
   const previousTotals = totals(transactions.filter((tx) => monthKey(tx.date) === previousMonth))
   const totalIncome = transactions.reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : 0), 0)
   const totalBalance = transactions.reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : -tx.amountPaise), 0)
+  const dailyRows = useMemo(() => {
+    const grouped = new Map<string, { income: number; expense: number }>()
+    transactions.forEach((tx) => {
+      const dateKey = tx.date.slice(0, 10)
+      const totalsForDay = grouped.get(dateKey) ?? { income: 0, expense: 0 }
+      totalsForDay[tx.type] += tx.amountPaise
+      grouped.set(dateKey, totalsForDay)
+    })
+
+    if (dailyRange === 'all') {
+      return [...grouped.entries()]
+        .sort(([a], [b]) => b.localeCompare(a))
+        .map(([date, values]) => ({ date, ...values }))
+    }
+
+    const days = Number(dailyRange)
+    return Array.from({ length: days }, (_, index) => {
+      const date = new Date(today)
+      date.setHours(12, 0, 0, 0)
+      date.setDate(date.getDate() - index)
+      const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      return { date: dateKey, ...(grouped.get(dateKey) ?? { income: 0, expense: 0 }) }
+    })
+  }, [dailyRange, today, transactions])
   const currentMonthStart = new Date(`${currentMonth}-01T00:00:00`)
   const previousBalance = transactions.filter((tx) => new Date(tx.date) < currentMonthStart).reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : -tx.amountPaise), 0)
   const currentSavings = currentTotals.income - currentTotals.expense
@@ -1021,6 +1046,25 @@ function App() {
         <article className="panel spending"><div className="panel-header"><div><h2>Spending breakdown</h2><p>This month by category</p></div></div>{expensesByCategory.length ? <><div className="pie-wrap"><Suspense fallback={<div className="chart-loading">Loading chart…</div>}><CategoryPieChart data={expensesByCategory} totalLabel={money(currentTotals.expense)} formatAmount={money} /></Suspense></div><div className="category-list">{expensesByCategory.slice(0, 4).map((item) => <div key={item.name}><span><i style={{ background: item.color }} />{item.name}</span><strong>{money(item.value)}</strong></div>)}</div></> : <div className="empty-state compact">No expenses recorded this month.</div>}</article></section>
       <section className="bottom-grid"><article className="panel transactions-panel"><div className="panel-header"><div><h2>Recent transactions</h2><p>Your latest financial activity</p></div><button className="view-all" onClick={() => navigate('Transactions')}>View all <ChevronRight size={15} /></button></div><div className="data-list dashboard-list">{renderTxRows([...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5))}</div></article>
         <article className="panel budget-panel"><div className="panel-header"><div><h2>Monthly budget</h2><p>{overallBudget ? 'Overall limit' : 'Set an overall limit'}</p></div><button className="more-button" title="Manage budgets" onClick={() => navigate('Budgets')}><MoreHorizontal size={18} /></button></div>{overallBudget ? <><div className="budget-main"><div><strong>{money(currentTotals.expense)}</strong><span>of {money(overallBudget.limitPaise)}</span></div><b>{Math.floor(getBudgetStatus(overallBudget, monthTransactions).percent)}%</b></div><div className="progress-track"><span style={{ width: `${Math.min(100, getBudgetStatus(overallBudget, monthTransactions).percent)}%` }} /></div><div className="budget-meta"><div><span>Spent</span><strong>{money(currentTotals.expense)}</strong></div><div><span>Remaining</span><strong>{money(Math.max(0, budgetRemaining))}</strong></div></div></> : <button className="secondary-button" onClick={() => { setEditingBudget(null); setModal('budget') }}>Create overall budget</button>}</article></section>
+      <section className="panel daily-summary">
+        <div className="panel-header">
+          <div><h2>Day-wise income & expenses</h2><p>Daily totals from your recorded transactions</p></div>
+          <label className="daily-range">Range<select value={dailyRange} onChange={(event) => setDailyRange(event.target.value as '7' | '30' | 'all')}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All dates</option></select></label>
+        </div>
+        <div className="daily-table">
+          <div className="daily-table-head"><span>Date</span><span>Income</span><span>Expenses</span><span>Net</span></div>
+          <div className="daily-table-body">
+            {dailyRows.map((row) => (
+              <div className="daily-table-row" key={row.date}>
+                <span>{new Date(`${row.date}T12:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                <strong className="daily-income">{money(row.income)}</strong>
+                <strong className="daily-expense">{money(row.expense)}</strong>
+                <strong>{money(row.income - row.expense)}</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </>
   }
 
