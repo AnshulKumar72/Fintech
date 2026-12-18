@@ -293,6 +293,8 @@ function App() {
   const [noticeTone, setNoticeTone] = useState<'success' | 'error' | 'info'>('info')
   const [reportStart, setReportStart] = useState('')
   const [reportEnd, setReportEnd] = useState('')
+  const [transactionActionBusy, setTransactionActionBusy] = useState(false)
+  const transactionActionInFlight = useRef(false)
 
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; saveLocal(dataKeys.theme, dark) }, [dark])
   useEffect(() => { if (!authenticated || demoSession) saveLocal(dataKeys.transactions, transactions) }, [transactions, authenticated, demoSession])
@@ -354,6 +356,7 @@ function App() {
   }, { income: 0, expense: 0 })
   const currentTotals = totals(monthTransactions)
   const previousTotals = totals(transactions.filter((tx) => monthKey(tx.date) === previousMonth))
+  const totalIncome = transactions.reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : 0), 0)
   const totalBalance = transactions.reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : -tx.amountPaise), 0)
   const currentMonthStart = new Date(`${currentMonth}-01T00:00:00`)
   const previousBalance = transactions.filter((tx) => new Date(tx.date) < currentMonthStart).reduce((sum, tx) => sum + (tx.type === 'income' ? tx.amountPaise : -tx.amountPaise), 0)
@@ -514,6 +517,7 @@ function App() {
   }
   const saveTransaction = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (transactionActionInFlight.current) return
     const form = new FormData(event.currentTarget)
     const amountPaise = paiseFromRupees(form.get('amount'))
     const title = String(form.get('title') ?? '').trim()
@@ -535,8 +539,10 @@ function App() {
       date, amountPaise, method: String(form.get('method') ?? 'UPI'), notes: String(form.get('notes') ?? ''),
       recurring, nextDate: next ? dateInputValue(next) : undefined,
     }
-    if (authenticated && !demoSession) {
-      try {
+    transactionActionInFlight.current = true
+    setTransactionActionBusy(true)
+    try {
+      if (authenticated && !demoSession) {
         const apiTx = {
           title: tx.title, type: tx.type, category: tx.category, date: new Date(tx.date).toISOString(),
           amountPaise: tx.amountPaise, method: tx.method, notes: tx.notes,
@@ -547,34 +553,46 @@ function App() {
           body: JSON.stringify(apiTx),
         })
         await loadAccount()
-      } catch (error) {
-        pushToast(error instanceof Error ? error.message : 'Unable to save transaction.')
-        return
+      } else {
+        setTransactions((items) => editTx ? items.map((item) => item.id === editTx.id ? tx : item) : [tx, ...items])
       }
-    } else {
-      setTransactions((items) => editTx ? items.map((item) => item.id === editTx.id ? tx : item) : [tx, ...items])
+      await new Promise((resolve) => window.setTimeout(resolve, 300))
+      if (!editTx) {
+        if (demoSession || !authenticated) {
+          addNotice('Transaction added', `${tx.title} · ${money(tx.amountPaise)}`)
+          checkBudgetAlerts(tx)
+        }
+      } else if (demoSession || !authenticated) addNotice('Transaction updated', `${tx.title} was updated.`)
+      setModal(null); setEditTx(null); pushToast(editTx ? 'Transaction updated.' : 'Transaction saved.')
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Unable to save transaction.')
+    } finally {
+      transactionActionInFlight.current = false
+      setTransactionActionBusy(false)
     }
-    if (!editTx) {
-      if (demoSession || !authenticated) {
-        addNotice('Transaction added', `${tx.title} · ${money(tx.amountPaise)}`)
-        checkBudgetAlerts(tx)
-      }
-    } else if (demoSession || !authenticated) addNotice('Transaction updated', `${tx.title} was updated.`)
-    setModal(null); setEditTx(null); pushToast(editTx ? 'Transaction updated.' : 'Transaction saved.')
   }
   const deleteTransaction = async (tx: Transaction) => {
+    if (transactionActionInFlight.current) return
     if (!tx.recurring && !window.confirm(`Delete "${tx.title}" (${money(tx.amountPaise)})?`)) return
-    if (authenticated && !demoSession) {
-      try {
+    transactionActionInFlight.current = true
+    setTransactionActionBusy(true)
+    try {
+      if (authenticated && !demoSession) {
         await apiRequest(`/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' })
         await loadAccount()
-      } catch (error) { pushToast(error instanceof Error ? error.message : 'Unable to delete transaction.'); return }
-    } else {
-      setTransactions((items) => tx.recurring
-        ? items.filter((item) => item.id !== tx.id && !item.id.startsWith(`${tx.id}@`))
-        : items.filter((item) => item.id !== tx.id))
+      } else {
+        setTransactions((items) => tx.recurring
+          ? items.filter((item) => item.id !== tx.id && !item.id.startsWith(`${tx.id}@`))
+          : items.filter((item) => item.id !== tx.id))
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 300))
+      pushToast(tx.recurring ? 'Recurring series and generated entries deleted.' : 'Transaction deleted.')
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : 'Unable to delete transaction.')
+    } finally {
+      transactionActionInFlight.current = false
+      setTransactionActionBusy(false)
     }
-    pushToast(tx.recurring ? 'Recurring series and generated entries deleted.' : 'Transaction deleted.')
   }
   const saveBudget = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -844,7 +862,7 @@ function App() {
       <strong className={`row-amount ${tx.type}`}>{tx.type === 'income' ? '+' : '−'}{money(tx.amountPaise)}</strong>
       <span className="row-actions">
         <button title="Edit transaction" aria-label="Edit transaction" onClick={() => { setEditTx(tx); setTxType(tx.type); setModal('transaction') }}><Pencil size={15} /></button>
-        <button title="Delete transaction" aria-label="Delete transaction" onClick={() => deleteTransaction(tx)}><Trash2 size={15} /></button>
+        <button title="Delete transaction" aria-label="Delete transaction" disabled={transactionActionBusy} onClick={() => deleteTransaction(tx)}><Trash2 size={15} /></button>
       </span>
     </div>
   )) : <div className="empty-state"><ReceiptIndianRupee size={24} /><strong>No transactions found</strong><span>Adjust your filters or add a new transaction.</span></div>
@@ -979,6 +997,7 @@ function App() {
     })
     const cards = [
       { label: 'Total balance', amount: totalBalance, icon: <WalletCards size={18} />, comparison: change(totalBalance, previousBalance), favorableWhenUp: true },
+      { label: 'Total income', amount: totalIncome, icon: <ArrowDownLeft size={18} />, comparison: null, favorableWhenUp: true },
       { label: 'Income this month', amount: currentTotals.income, icon: <ArrowDownLeft size={18} />, comparison: change(currentTotals.income, previousTotals.income), favorableWhenUp: true },
       { label: 'Expenses this month', amount: currentTotals.expense, icon: <ArrowUpRight size={18} />, comparison: change(currentTotals.expense, previousTotals.expense), favorableWhenUp: false },
       { label: 'Savings this month', amount: currentSavings, icon: <PiggyBank size={18} />, comparison: change(currentSavings, previousSavings), favorableWhenUp: true },
@@ -1070,7 +1089,7 @@ function App() {
         <label>Date & time<input name="date" type="datetime-local" defaultValue={editTx?.date ?? dateInputValue()} required /></label><label>Payment method<select name="method" defaultValue={editTx?.method ?? 'UPI'}>{paymentMethods.map((method) => <option key={method}>{method}</option>)}</select></label>
         <label>Notes<input name="notes" defaultValue={editTx?.notes} placeholder="Optional details" /></label>
         <label>Entry type<select name="recurrenceMode" defaultValue={editTx?.recurring || (activeNav === 'Recurring' && !editTx) ? 'recurring' : 'single'}><option value="single">Single-time transaction</option><option value="recurring">Recurring transaction</option></select></label>
-        <label>Repeat<select name="frequency" defaultValue={editTx?.recurring ?? 'monthly'}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><p className="form-hint">Due recurring entries can be generated from the Recurring tab. Delete a recurring schedule once to remove the schedule and all entries generated from it.</p><button className="primary-button submit-button" type="submit">{editTx ? 'Save changes' : 'Save transaction'}</button>
+        <label>Repeat<select name="frequency" defaultValue={editTx?.recurring ?? 'monthly'}><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><p className="form-hint">Due recurring entries can be generated from the Recurring tab. Delete a recurring schedule once to remove the schedule and all entries generated from it.</p><button className="primary-button submit-button" type="submit" disabled={transactionActionBusy}>{transactionActionBusy ? 'Saving… Please wait' : editTx ? 'Save changes' : 'Save transaction'}</button>
       </form>}
       {modal === 'budget' && <form className="modal" onSubmit={saveBudget}><div className="modal-header"><div><p>MONTHLY PLAN</p><h2>{editingBudget ? 'Edit budget' : 'Create budget'}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div><label>Budget category<select name="category" defaultValue={editingBudget?.category ?? 'Overall'}><option>Overall</option>{expenseCategories.map((category) => <option key={category}>{category}</option>)}</select></label><label>Monthly limit (₹)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={editingBudget ? editingBudget.limitPaise / 100 : ''} required /></label><p className="form-hint">One budget per category. Alerts use the thresholds configured in Settings.</p><button className="primary-button submit-button" type="submit">Save budget</button></form>}
       {modal === 'goal' && <form className="modal" onSubmit={saveGoal}><div className="modal-header"><div><p>SAVINGS PLAN</p><h2>{editingGoal ? 'Edit goal' : 'Create goal'}</h2></div><button type="button" onClick={() => setModal(null)}><X size={19} /></button></div><label>Goal name<input name="name" defaultValue={editingGoal?.name} placeholder="e.g. Emergency fund" required /></label><label>Target amount (₹)<input name="target" type="number" min="0.01" step="0.01" defaultValue={editingGoal ? editingGoal.targetPaise / 100 : ''} required /></label><label>Already saved (₹)<input name="saved" type="number" min="0" step="0.01" defaultValue={editingGoal ? editingGoal.savedPaise / 100 : 0} /></label><label>Target date<input name="date" type="date" defaultValue={editingGoal?.targetDate} /></label><label>Monthly contribution target (₹)<input name="monthly" type="number" min="0" step="0.01" defaultValue={editingGoal ? editingGoal.monthlyPaise / 100 : ''} /></label><button className="primary-button submit-button" type="submit">Save goal</button></form>}
