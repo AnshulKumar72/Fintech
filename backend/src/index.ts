@@ -707,17 +707,15 @@ app.post('/api/transactions', authRequired, asyncRoute(async (req, res) => {
     body: `${input.title} · ${money(input.amountPaise)}`,
   })
 
-  try {
-    await sendTransactionEmails(
-      user,
-      transaction.toObject() as TransactionShape,
-    )
-  } catch (error) {
+  void sendTransactionEmails(
+    user,
+    transaction.toObject() as TransactionShape,
+  ).catch((error) => {
     console.error(
       'Transaction saved but email notification failed.',
       error,
     )
-  }
+  })
 
   res.status(201).json({ transaction })
 }))
@@ -762,17 +760,15 @@ app.patch('/api/transactions/:id', authRequired, asyncRoute(async (req, res) => 
   })
 
   if (transaction.type === 'expense') {
-    try {
-      await sendTransactionEmails(
-        user,
-        transaction.toObject() as TransactionShape,
-      )
-    } catch (error) {
+    void sendTransactionEmails(
+      user,
+      transaction.toObject() as TransactionShape,
+    ).catch((error) => {
       console.error(
         'Transaction updated but budget alert delivery failed.',
         error,
       )
-    }
+    })
   }
 
   res.json({ transaction })

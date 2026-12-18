@@ -573,15 +573,17 @@ function App() {
           amountPaise: tx.amountPaise, method: tx.method, notes: tx.notes,
           ...(tx.recurring ? { recurring: tx.recurring, nextDate: tx.nextDate ? new Date(tx.nextDate).toISOString() : new Date(tx.date).toISOString() } : {}),
         }
-        await apiRequest(editTx ? `/transactions/${encodeURIComponent(editTx.id)}` : '/transactions', {
+        const response = await apiRequest<{ transaction: ApiTransaction }>(editTx ? `/transactions/${encodeURIComponent(editTx.id)}` : '/transactions', {
           method: editTx ? 'PATCH' : 'POST',
           body: JSON.stringify(apiTx),
         })
-        await loadAccount()
+        const savedTx = fromApiTransaction(response.transaction)
+        setTransactions((items) => editTx
+          ? items.map((item) => item.id === editTx.id ? savedTx : item)
+          : [savedTx, ...items.filter((item) => item.id !== savedTx.id)])
       } else {
         setTransactions((items) => editTx ? items.map((item) => item.id === editTx.id ? tx : item) : [tx, ...items])
       }
-      await new Promise((resolve) => window.setTimeout(resolve, 300))
       if (!editTx) {
         if (demoSession || !authenticated) {
           addNotice('Transaction added', `${tx.title} · ${money(tx.amountPaise)}`)
@@ -604,13 +606,16 @@ function App() {
     try {
       if (authenticated && !demoSession) {
         await apiRequest(`/transactions/${encodeURIComponent(tx.id)}`, { method: 'DELETE' })
-        await loadAccount()
       } else {
         setTransactions((items) => tx.recurring
           ? items.filter((item) => item.id !== tx.id && !item.id.startsWith(`${tx.id}@`))
           : items.filter((item) => item.id !== tx.id))
       }
-      await new Promise((resolve) => window.setTimeout(resolve, 300))
+      if (authenticated && !demoSession) {
+        setTransactions((items) => tx.recurring
+          ? items.filter((item) => item.id !== tx.id && !item.id.startsWith(`${tx.id}@`))
+          : items.filter((item) => item.id !== tx.id))
+      }
       pushToast(tx.recurring ? 'Recurring series and generated entries deleted.' : 'Transaction deleted.')
     } catch (error) {
       pushToast(error instanceof Error ? error.message : 'Unable to delete transaction.')

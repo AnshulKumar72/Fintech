@@ -142,11 +142,15 @@
 }
 @media (max-width: 620px) {
   .topbar { height:64px;padding:0 14px; }.search-box { width:auto;flex:1; }.search-box kbd,.export-button { display:none; }.top-actions { margin-left:8px; }
-  .content { padding:20px 14px 86px; }.page-heading { align-items:flex-start; }.page-heading h1 { font-size:22px; }.quick-actions { flex-direction:column; }.quick-actions button { width:42px;padding:0;font-size:0; }.quick-actions button svg { width:18px; }
+  .content { padding:20px 14px 86px; }.page-heading { flex-direction:column; align-items:stretch; gap:14px; }.page-heading h1 { font-size:22px; }.quick-actions { width:100%; }.quick-actions button { flex:1; min-width:0; height:44px; padding:0 8px; font-size:11px; }.quick-actions button svg { width:18px; flex:none; }
   .stat-grid { grid-template-columns:1fr 1fr; gap:9px; }.stat-card { height:138px;padding:14px; }.stat-card > strong { font-size:17px; }.stat-change span { display:none; }.sparkline,.mini-bars { width:44%; }
   .cash-flow { height:310px; }.spending { height:330px; }.transactions-panel { height:auto; }.transaction-row { height:58px; }.transaction-date { display:none; }.transaction-name { flex:1; }.bottom-grid { gap:10px; }
   .category-list { margin:0 auto;max-width:300px; }
   .daily-summary { padding:14px 10px; }.daily-table-head,.daily-table-row { grid-template-columns:minmax(92px,1fr) repeat(3,minmax(72px,.8fr)); gap:5px; }.daily-table-row { font-size:9px;padding:6px 4px; }.daily-table-head { padding:0 4px 8px;font-size:8px; }
+  .modal-backdrop { align-items:end; padding:8px; }
+  .modal { width:100%; max-height:calc(100dvh - 16px); border-radius:14px; padding:16px; }
+  .modal-header { position:sticky; top:-16px; z-index:2; align-items:center; margin:-16px -16px 14px; padding:16px; background:var(--card); }
+  .modal label { margin-top:9px; }.modal input,.modal select { height:42px; font-size:16px; }.type-toggle { margin-top:10px; }.submit-button { height:46px; position:sticky; bottom:0; }
   .toast { left:14px;right:14px;bottom:14px;text-align:center; }
 }
 
