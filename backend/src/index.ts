@@ -1513,12 +1513,6 @@ const start = async () => {
     }
   }
 
-  await mongoose.connect(
-    mongoUri || 'mongodb://127.0.0.1:27017/finova',
-  )
-
-  console.log('MongoDB connected.')
-
   await new Promise<void>((resolve, reject) => {
     const server = app.listen(port, host, () => resolve())
     server.once('error', reject)
@@ -1528,27 +1522,45 @@ const start = async () => {
     `Finova API listening on http://${host}:${port}`,
   )
 
+  let emailServicesStarted = false
+  const connectDatabase = async () => {
+    try {
+      await mongoose.connect(
+        mongoUri || 'mongodb://127.0.0.1:27017/finova',
+        { serverSelectionTimeoutMS: 10000 },
+      )
+      console.log('MongoDB connected.')
+      if (!emailServicesStarted && isMailConfigured()) {
+        emailServicesStarted = true
+        const timezone = process.env.REPORT_TIMEZONE || 'Asia/Kolkata'
+
+        cron.schedule(
+          '* * * * *',
+          () => void deliverDueReports().catch(
+            (error) => console.error('Scheduled reports failed.', error),
+          ),
+          { timezone },
+        )
+
+        console.log(
+          `SMTP is configured. Scheduled email reports are active (${timezone}).`,
+        )
+      }
+    } catch (error) {
+      console.error('MongoDB connection failed; retrying in 30 seconds.', error)
+      setTimeout(() => void connectDatabase(), 30000)
+    }
+  }
+
+  void connectDatabase()
+
   if (!process.env.JWT_ACCESS_SECRET) {
     console.warn(
       'Using an ephemeral development session secret; sessions expire when this API process restarts.',
     )
   }
 
-  if (isMailConfigured()) {
-    const timezone = process.env.REPORT_TIMEZONE || 'Asia/Kolkata'
-
-    cron.schedule(
-      '* * * * *',
-      () => void deliverDueReports().catch(
-        (error) => console.error('Scheduled reports failed.', error),
-      ),
-      { timezone },
-    )
-
-    console.log(
-      `SMTP is configured. Scheduled email reports are active (${timezone}).`,
-    )
-  } else {
+  if (!isMailConfigured()) {
     console.warn(
       'SMTP is not configured; email notifications are disabled until server SMTP variables are set.',
     )
